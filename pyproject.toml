@@ -16,6 +16,7 @@ dependencies = [
     "pydantic-settings",
     "python-multipart",
     "requests",
+    "starlette>=1.6.0",
 ]
 
 [project.scripts]
