@@ -623,21 +623,51 @@ def _extract_constant_value(
 
 
 def _resolve_constant_uri(g: Graph, id_or_alias: str) -> Optional[URIRef]:
+    """Find the constant named by a canonical ID or an external identifier value.
+
+    External identifiers (NIST, QUDT, UCUM, SI) are case-sensitive: NIST ``ae`` and
+    ``Ae`` are different constants, as are UCUM ``[g]`` and ``[G]``. Matching order:
+
+    1. the canonical constant ID, exactly;
+    2. an identifier value, exactly (case-sensitive);
+    3. the canonical ID or an identifier value ignoring case, but only if that
+       matches a single constant.
+
+    Returns None if nothing matches. Raises a 404 HTTPException listing the
+    candidates if a step matches more than one constant.
+    """
     direct = CONSTANT[id_or_alias]
     if (direct, RDF.type, MODEL.Constant) in g:
         return direct
+
+    exact: set[URIRef] = set()
+    folded: set[URIRef] = set()
     target_low = id_or_alias.lower()
-    # Check case-insensitive canonical ID or external identifier value (e.g. NIST ID like 'h', 'c', 'hbar')
     for c_uri in g.subjects(RDF.type, MODEL.Constant):
-        if isinstance(c_uri, URIRef):
-            c_id = str(c_uri).split("/")[-1]
-            if c_id.lower() == target_low:
-                return c_uri
-            for ident_node in g.objects(c_uri, SCHEMA.identifier):
-                if isinstance(ident_node, URIRef):
-                    val = _get_str(g, ident_node, SCHEMA.value)
-                    if val and val.lower() == target_low:
-                        return c_uri
+        if not isinstance(c_uri, URIRef):
+            continue
+        if str(c_uri).split("/")[-1].lower() == target_low:
+            folded.add(c_uri)
+        for ident_node in g.objects(c_uri, SCHEMA.identifier):
+            if isinstance(ident_node, URIRef):
+                val = _get_str(g, ident_node, SCHEMA.value)
+                if val == id_or_alias:
+                    exact.add(c_uri)
+                elif val and val.lower() == target_low:
+                    folded.add(c_uri)
+
+    for matches in (exact, folded):
+        if len(matches) == 1:
+            return next(iter(matches))
+        if len(matches) > 1:
+            candidates = ", ".join(sorted(str(c).split("/")[-1] for c in matches))
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    f"Constant '{id_or_alias}' is ambiguous: it matches {candidates}. "
+                    "Use the canonical constant ID or the identifier with its exact case."
+                ),
+            )
     return None
 
 
@@ -2064,7 +2094,9 @@ async def constant(id: str, request: Request):
     """Retrieve constant information with content negotiation support.
 
     Supports lookup by canonical Constant ID (e.g. `PlanckConstant`) or external identifier
-    such as NIST symbol (e.g. `h`, `c`, `hbar`).
+    such as NIST symbol (e.g. `h`, `c`, `hbar`). External identifiers are case-sensitive
+    (NIST `ae` and `Ae` are different constants); matching ignores case only when that
+    gives a single constant, otherwise the response is 404 listing the candidates.
     """
     try:
         g = _require_graph()
