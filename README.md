@@ -294,4 +294,4 @@ Please ensure:
 
 ## License
 
-Software code is licensed under the [MIT License](LICENSE), while the embedded CODATA RDF knowledge graph and ontology data in `src/data/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSING.md](LICENSING.md) for details.
+Software code is licensed under the [MIT License](LICENSE.txt), while the embedded CODATA RDF knowledge graph and ontology data in `src/data/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSING.md](LICENSING.md) for details.
