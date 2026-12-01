@@ -1,5 +1,6 @@
 import asyncio
 from collections import OrderedDict
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 import ctypes
@@ -1444,8 +1445,18 @@ def negotiate_content(
     json_response: JSONResponse,
     resource_data: Optional[dict[str, Any]] = None,
     template_name: Optional[str] = None,
+    incoming: Sequence[URIRef] = (),
+    incoming_follow: Sequence[URIRef] = (),
 ) -> Response:
-    """Handle content negotiation for a resource URI."""
+    """Handle content negotiation for a resource URI.
+
+    The RDF description holds the resource's outgoing triples and one step beyond.
+    Some JSON views also list resources that link *to* this one (e.g. the values in a
+    version); `incoming` names those predicates, so the RDF includes the triples
+    ``?s <p> <uri>``. For each such ``?s``, the triples ``?s <f> ?o`` for the
+    predicates `incoming_follow` are added too. Both are read from the graph
+    directly; no request data goes into a query.
+    """
     g = _require_graph()
     accept = _resolve_accept(request)
 
@@ -1487,6 +1498,16 @@ def negotiate_content(
             """
         query = build_sparql_query(query)
         result_graph = run_sparql_query(query).graph
+
+        resource = URIRef(uri)
+        for pred in incoming:
+            for subj in g.subjects(pred, resource):
+                if not isinstance(subj, URIRef):
+                    continue
+                result_graph.add((subj, pred, resource))
+                for follow in incoming_follow:
+                    for obj in g.objects(subj, follow):
+                        result_graph.add((subj, follow, obj))
 
         for prefix, namespace in g.namespace_manager.namespaces():
             result_graph.bind(prefix, namespace)
@@ -1731,7 +1752,14 @@ async def concept(id: str, request: Request):
 
         resource_data = concept_obj.model_dump(exclude_none=True)
         json_response = JSONResponse(content=resource_data)
-        return negotiate_content(str(target_uri), request, json_response, resource_data, "concept.html")
+        return negotiate_content(
+            str(target_uri),
+            request,
+            json_response,
+            resource_data,
+            "concept.html",
+            incoming=(SKOS.broader, DCTERMS.hasPart),
+        )
 
     except GraphNotInitializedError:
         raise HTTPException(status_code=503, detail="RDF graph not initialized")
@@ -2051,7 +2079,15 @@ async def version(id: str, request: Request):
 
         resource_data = version_obj.model_dump(exclude_none=True)
         json_response = JSONResponse(content=resource_data)
-        return negotiate_content(str(uri), request, json_response, resource_data, "version.html")
+        return negotiate_content(
+            str(uri),
+            request,
+            json_response,
+            resource_data,
+            "version.html",
+            incoming=(MODEL.hasVersion,),
+            incoming_follow=(DCTERMS.isVersionOf,),
+        )
 
     except GraphNotInitializedError:
         raise HTTPException(status_code=503, detail="RDF graph not initialized")
@@ -2078,7 +2114,14 @@ async def constant(id: str, request: Request):
 
         resource_data = constant_obj.model_dump(exclude_none=True)
         json_response = JSONResponse(content=resource_data)
-        return negotiate_content(str(c_uri), request, json_response, resource_data, "constant.html")
+        return negotiate_content(
+            str(c_uri),
+            request,
+            json_response,
+            resource_data,
+            "constant.html",
+            incoming=(MODEL.derivedFrom,),
+        )
 
     except GraphNotInitializedError:
         raise HTTPException(status_code=503, detail="RDF graph not initialized")
@@ -2150,7 +2193,9 @@ async def unit(id: str, request: Request):
 
         resource_data = unit_obj.model_dump(exclude_none=True)
         json_response = JSONResponse(content=resource_data)
-        return negotiate_content(str(uri), request, json_response, resource_data, "unit.html")
+        return negotiate_content(
+            str(uri), request, json_response, resource_data, "unit.html", incoming=(MODEL.hasUnit,)
+        )
 
     except GraphNotInitializedError:
         raise HTTPException(status_code=503, detail="RDF graph not initialized")
