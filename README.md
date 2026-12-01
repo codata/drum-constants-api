@@ -154,7 +154,6 @@ drum-api/
 ├── tests/
 │   └── test_fastapi_app.py # API test suite
 ├── pyproject.toml          # Project configuration and dependencies
-├── gunicorn.conf.py        # Gunicorn production configuration
 └── README.md
 ```
 
@@ -207,8 +206,6 @@ For high-performance production deployment:
 ```bash
 gunicorn src.app:app --worker-class uvicorn.workers.UvicornWorker --workers 4 --preload --bind 0.0.0.0:8100 --access-logfile - --error-logfile - --log-level info
 ```
-
-Configuration is provided in `gunicorn.conf.py`.
 
 ### Subpath Hosting
 
