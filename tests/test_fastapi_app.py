@@ -751,3 +751,24 @@ def test_sparql_from_clause_does_not_fetch_remote(client, listener):
     r = client.get("/sparql", params={"query": q})
     assert r.status_code == 200
     assert hits == [], "server made an outbound request for FROM clause"
+
+
+@pytest.mark.parametrize("accept", ["application/json", "application/ld+json", "text/html"])
+def test_constants_unknown_version_is_404(client, accept):
+    r = client.get("/constants?version=1900", headers={"Accept": accept})
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Version '1900' not found"
+
+
+@pytest.mark.parametrize("version", ["1998", "2022"])
+def test_constants_known_version_still_listed(client, version):
+    r = client.get(f"/constants?version={version}", headers={"Accept": "application/json"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data
+    assert all(c["value"]["versionId"] == version for c in data)
+
+
+def test_constants_without_version_unchanged(client):
+    assert len(client.get("/constants", headers={"Accept": "application/json"}).json()) == 355
+    assert len(client.get("/constants?version=", headers={"Accept": "application/json"}).json()) == 355
