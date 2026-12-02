@@ -299,7 +299,7 @@ def test_health_and_ontology_endpoints(client):
     h_data = h_resp.json()
     assert h_data["status"] == "healthy"
     assert h_data["apiVersion"] == "0.5.1"
-    assert h_data["constantsTotal"] == 359
+    assert h_data["constantsTotal"] == 360
     assert h_data["constantsActive"] == 355
     assert h_data["computedUpgradesTotal"] == 124
 
@@ -365,7 +365,7 @@ def test_constants_browse_filters(client):
     response = client.get("/constants?include_deprecated=true")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 359
+    assert len(data) == 360
     by_id = {c["id"]: c for c in data}
     assert by_id["FaradayConstantConventionalElectricCurrent"].get("isDeprecated") is True
 
