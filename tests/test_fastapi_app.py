@@ -751,3 +751,55 @@ def test_sparql_from_clause_does_not_fetch_remote(client, listener):
     r = client.get("/sparql", params={"query": q})
     assert r.status_code == 200
     assert hits == [], "server made an outbound request for FROM clause"
+
+
+@pytest.mark.parametrize(
+    "path, accept",
+    [
+        ("/", "text/html"),
+        ("/", "application/json"),
+        ("/constants", "application/json"),
+        ("/constants/PlanckConstant", "text/turtle"),
+        ("/constants/PlanckConstant", "application/json"),
+        ("/constants/PlanckConstant/2022", "application/ld+json"),
+        ("/ontology", "text/turtle"),
+        ("/sparql?query=ASK%20%7B%7D", "application/sparql-results+json"),
+        ("/constants/NoSuchConstant", "application/json"),
+    ],
+)
+def test_negotiated_responses_vary_on_accept(client, path, accept):
+    r = client.get(path, headers={"Accept": accept, "Origin": "https://example.org"})
+    vary = [v.strip().lower() for v in r.headers.get("vary", "").split(",")]
+    assert "accept" in vary
+    assert vary.count("accept") == 1
+
+
+def test_static_files_do_not_vary_on_accept(client):
+    r = client.get("/static/codata_logo.svg")
+    assert r.status_code == 200
+    vary = [v.strip().lower() for v in r.headers.get("vary", "").split(",")]
+    assert "accept" not in vary
+
+
+def test_vary_accept_under_subpath():
+    """Static files are recognised under a root path, whether or not the path includes it."""
+    import asyncio
+
+    from httpx import ASGITransport, AsyncClient
+
+    def vary(r):
+        return [v.strip().lower() for v in r.headers.get("vary", "").split(",")]
+
+    async def _test():
+        transport = ASGITransport(app=app, root_path="/drum/constants")
+        async with AsyncClient(transport=transport, base_url="http://testserver") as c:
+            for static in ("/static/codata_logo.svg", "/drum/constants/static/codata_logo.svg"):
+                r = await c.get(static)
+                assert r.status_code == 200
+                assert "accept" not in vary(r)
+            for page in ("/constants/PlanckConstant", "/drum/constants/constants/PlanckConstant"):
+                r = await c.get(page, headers={"Accept": "application/json"})
+                assert r.status_code == 200
+                assert "accept" in vary(r)
+
+    asyncio.run(_test())

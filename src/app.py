@@ -252,6 +252,25 @@ app.add_middleware(
 
 
 @app.middleware("http")
+async def add_vary_accept(request: Request, call_next):
+    """Declare that responses depend on the Accept header.
+
+    Most endpoints choose the format (HTML, JSON, JSON-LD, Turtle, ...) from Accept,
+    so shared caches must key on it. Static files do not vary and are left alone.
+    """
+    # Read the path before routing: mounts (such as /static) rewrite root_path in place.
+    path = request.scope["path"]
+    root = request.scope.get("root_path", "")
+    if root and (path == root or path.startswith(root + "/")):
+        path = path[len(root) :]
+    is_static = path == "/static" or path.startswith("/static/")
+    response = await call_next(request)
+    if not is_static:
+        response.headers.add_vary_header("Accept")
+    return response
+
+
+@app.middleware("http")
 async def handle_trailing_slashes(request: Request, call_next):
     # The fully decoded path. (request.url.path is partly re-encoded: "?" and
     # "#" are escaped, "%" is not, so it can be neither used nor quoted as is.)
