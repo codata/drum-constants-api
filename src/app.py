@@ -1897,9 +1897,12 @@ async def constants(
     """Retrieve constants and return as structured data with rich filtering.
 
     By default, returns only active constants from the latest CODATA release (2022).
+    An unknown `version` gives 404, as for `/constants/versions/{id}`.
     """
     try:
         g = _require_graph()
+        if version and (VERSION[version], RDF.type, MODEL.Version) not in g:
+            raise HTTPException(status_code=404, detail=f"Version '{version}' not found")
         q_low = q.strip().lower() if q else None
 
         constants_objs: list[Constant] = []
