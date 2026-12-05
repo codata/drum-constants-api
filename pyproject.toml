@@ -15,13 +15,15 @@ dependencies = [
     "jinja2",
     "pydantic-settings",
     "python-multipart",
+    "requests",
+    "starlette>=1.6.0",
 ]
 
 [project.scripts]
 sync-data = "scripts.sync_data:main"
 
 [project.optional-dependencies]
-dev = ["pytest", "requests", "httpx"]
+dev = ["pytest", "httpx"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]

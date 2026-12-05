@@ -154,7 +154,6 @@ drum-api/
 ├── tests/
 │   └── test_fastapi_app.py # API test suite
 ├── pyproject.toml          # Project configuration and dependencies
-├── gunicorn.conf.py        # Gunicorn production configuration
 └── README.md
 ```
 
@@ -207,8 +206,6 @@ For high-performance production deployment:
 ```bash
 gunicorn src.app:app --worker-class uvicorn.workers.UvicornWorker --workers 4 --preload --bind 0.0.0.0:8100 --access-logfile - --error-logfile - --log-level info
 ```
-
-Configuration is provided in `gunicorn.conf.py`.
 
 ### Subpath Hosting
 
@@ -294,4 +291,4 @@ Please ensure:
 
 ## License
 
-Software code is licensed under the [MIT License](LICENSE), while the embedded CODATA RDF knowledge graph and ontology data in `src/data/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSING.md](LICENSING.md) for details.
+Software code is licensed under the [MIT License](LICENSE.txt), while the embedded CODATA RDF knowledge graph and ontology data in `src/data/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSING.md](LICENSING.md) for details.
