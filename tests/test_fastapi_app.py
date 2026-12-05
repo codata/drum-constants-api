@@ -751,3 +751,75 @@ def test_sparql_from_clause_does_not_fetch_remote(client, listener):
     r = client.get("/sparql", params={"query": q})
     assert r.status_code == 200
     assert hits == [], "server made an outbound request for FROM clause"
+
+
+def _rdf_graph(client, path, accept="application/n-triples"):
+    from rdflib import Graph
+
+    r = client.get(path, headers={"Accept": accept})
+    assert r.status_code == 200
+    fmt = {"application/n-triples": "nt", "text/turtle": "turtle", "application/ld+json": "json-ld"}[accept]
+    return Graph().parse(data=r.text, format=fmt)
+
+
+def _json_uris(client, path, key):
+    data = client.get(path, headers={"Accept": "application/json"}).json()
+    return {item["uri"] for item in data.get(key, [])}
+
+
+@pytest.mark.parametrize("accept", ["application/n-triples", "application/ld+json"])
+def test_version_rdf_lists_the_release_constants(client, accept):
+    from rdflib import Namespace, URIRef
+    from rdflib.namespace import DCTERMS
+
+    model = Namespace("https://w3id.org/codata/model/")
+    path = "/constants/versions/2022"
+    g = _rdf_graph(client, path, accept)
+    version = URIRef(client.get(path, headers={"Accept": "application/json"}).json()["uri"])
+    values = set(g.subjects(model.hasVersion, version))
+    constants = {str(c) for v in values for c in g.objects(v, DCTERMS.isVersionOf)}
+    expected = _json_uris(client, path, "constants")
+    assert len(expected) == 355
+    assert constants == expected
+    assert len(values) == 355
+
+
+def test_concept_rdf_lists_narrower_concepts_and_quantities(client):
+    from rdflib import URIRef
+    from rdflib.namespace import DCTERMS, SKOS
+
+    path = "/concepts/ElementaryParticle"
+    g = _rdf_graph(client, path)
+    uri = client.get(path, headers={"Accept": "application/json"}).json()["uri"]
+    narrower = {str(s) for s in g.subjects(SKOS.broader, URIRef(uri))}
+    assert narrower == _json_uris(client, path, "narrower") and len(narrower) == 5
+
+    path = "/concepts/Electron"
+    g = _rdf_graph(client, path)
+    uri = client.get(path, headers={"Accept": "application/json"}).json()["uri"]
+    parts_of = {str(s) for s in g.subjects(DCTERMS.hasPart, URIRef(uri))}
+    assert parts_of == _json_uris(client, path, "quantities") and len(parts_of) == 37
+
+
+def test_unit_rdf_lists_its_constants(client):
+    from rdflib import Namespace, URIRef
+
+    model = Namespace("https://w3id.org/codata/model/")
+    path = "/units/m"
+    g = _rdf_graph(client, path, "text/turtle")
+    uri = client.get(path, headers={"Accept": "application/json"}).json()["uri"]
+    constants = {str(s) for s in g.subjects(model.hasUnit, URIRef(uri))}
+    assert constants == _json_uris(client, path, "constants") and len(constants) == 22
+
+
+def test_constant_rdf_lists_dependent_constants(client):
+    from rdflib import Namespace, URIRef
+
+    model = Namespace("https://w3id.org/codata/model/")
+    path = "/constants/PlanckConstant"
+    g = _rdf_graph(client, path)
+    uri = client.get(path, headers={"Accept": "application/json"}).json()["uri"]
+    dependents = {str(s) for s in g.subjects(model.derivedFrom, URIRef(uri))}
+    expected = _json_uris(client, path, "usedIn")
+    assert "https://w3id.org/codata/constants/ReducedPlanckConstant" in expected
+    assert dependents == expected
