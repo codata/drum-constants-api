@@ -751,3 +751,41 @@ def test_sparql_from_clause_does_not_fetch_remote(client, listener):
     r = client.get("/sparql", params={"query": q})
     assert r.status_code == 200
     assert hits == [], "server made an outbound request for FROM clause"
+
+
+@pytest.mark.parametrize(
+    "path, expected_id",
+    [
+        ("/constants/ae", "ElectronMagneticMomentAnomaly"),  # NIST "ae"
+        ("/constants/Ae", "AtomicUnitOfCharge"),  # NIST "Ae"
+        ("/constants/%5BG%5D", "NewtonianConstantOfGravitation"),  # UCUM "[G]"
+        ("/constants/%5Bg%5D", "StandardAccelerationOfGravity"),  # UCUM "[g]"
+        ("/constants/planckconstant", "PlanckConstant"),  # unique ignoring case
+        ("/constants/HBAR", "ReducedPlanckConstant"),  # unique ignoring case
+    ],
+)
+def test_constant_lookup_is_case_sensitive_first(client, path, expected_id):
+    r = client.get(path, headers={"Accept": "application/json"})
+    assert r.status_code == 200
+    assert r.json()["id"] == expected_id
+
+
+def test_constant_value_lookup_uses_exact_identifier(client):
+    r = client.get("/constants/ae/2022", headers={"Accept": "application/json"})
+    assert r.status_code == 200
+    assert r.json()["uri"].endswith("/ElectronMagneticMomentAnomaly/2022")
+
+
+@pytest.mark.parametrize("path", ["/constants/AE", "/constants/AE/2022"])
+def test_constant_lookup_ambiguous_ignoring_case_is_404(client, path):
+    r = client.get(path, headers={"Accept": "application/json"})
+    assert r.status_code == 404
+    detail = r.json()["detail"]
+    assert "AtomicUnitOfCharge" in detail
+    assert "ElectronMagneticMomentAnomaly" in detail
+
+
+def test_constant_lookup_unknown_is_404(client):
+    r = client.get("/constants/NoSuchConstant", headers={"Accept": "application/json"})
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Constant 'NoSuchConstant' not found"
